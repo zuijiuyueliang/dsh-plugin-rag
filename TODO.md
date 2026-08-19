@@ -16,7 +16,13 @@
 - [x] 部署参数进配置：候选池、最小块字符、工具超时、BM25 k1/b、嵌入 dtype、上传上限对齐 maxFileBytes
 - [x] **pdf / docx 解析**：mammoth + pdfjs-dist；UI 可直接上传 PDF/DOCX（base64）
 - [x] **pptx / ppt 解析**：PPTX 直接解析 OOXML，按页提取文本、图片、图表缓存与可选备注；
-  老式 PPT 通过 LibreOffice 转换为 PPTX，UI 与目录扫描统一接入
+  老式 PPT 优先通过 LibreOffice/PowerPoint 转换为 PPTX，无转换器时用纯 Node OLE 降级提取文本与常见图片
+- [x] **PPT/PPTX SIR 试点**：解析器输出页、文本、图片、图表、备注结构块；预处理层校验并转换为分块输入，其他格式暂不迁移
+- [x] **演示文稿上传上限**：默认单文件 32MB，请求体按 Base64 精确换算；UI 上传前显示并校验上限
+- [x] **分块调试入口**：`GET /rag/debug/chunks?docId=` 与 `npm run debug:chunks` 查看正文、页码、标题路径和图片映射
+- [x] **同页图片上下文恢复**：图片 caption 进入索引；文本 chunk 命中时聚合同文档同页图片，改善回答图片引用
+- [x] **PPT 页级强分块**：一页固定一个 chunk，忽略通用 chunkSize；该页文字、图表、备注与全部图片共同映射
+- [x] **多图页整体截图**：PPTX 按 OOXML 坐标本地重绘整页截图并标记最高优先级；OLE 降级模式生成近似多图总览
 - [x] **图片提取与锚点关联**：docx 按段落、pdf 按页锚定；检索命中附带图片
   （`images` 字段 + `/rag/image` 伺服 + 对话 markdown 展示 + systemPrompt“不得描述图片内容”规则）
 - [x] **PDF 坐标级锚定**：跟踪操作矩阵算图片位置，挂到最近文本行；caption 取邻近文本（如"影像附件1"）

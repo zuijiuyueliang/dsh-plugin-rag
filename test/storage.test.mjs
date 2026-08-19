@@ -58,6 +58,25 @@ test("searchVectors 按余弦排序并支持阈值与 topK", () => {
   assert.equal(none.length, 1, "最高相似度 1 应命中");
 });
 
+test("分块调试与同页图片：可查看完整映射并聚合同页图片", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rag-store-"));
+  const store = openStore(path.join(dir, "kb.sqlite"));
+  const image = { seq: 0, rel: "kb-images/default/h/img-0.png", caption: "架构图", mime: "image/png", page: 3 };
+  const docId = store.replaceDocument({
+    kbId: "default", path: path.join(dir, "deck.pptx"), title: "deck.pptx", format: "pptx",
+    size: 1, mtimeMs: 1, contentHash: "h",
+    chunks: [
+      { seq: 0, content: "系统架构说明", headingPath: "架构", page: 3, embedding: vec([1, 0]), contentHash: "c0" },
+      { seq: 1, content: "图片：架构图", headingPath: "架构", page: 3, images: [image], embedding: vec([0, 1]), contentHash: "c1" }
+    ]
+  });
+  const chunks = store.listChunks(docId);
+  assert.equal(chunks.length, 2);
+  assert.equal(chunks[0].heading_path, "架构");
+  assert.deepEqual(chunks[1].images, [image]);
+  assert.deepEqual(store.getPageImages(docId, 3), [image]);
+});
+
 test("removeDocument 级联删除块", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rag-store-"));
   const store = openStore(path.join(dir, "kb.sqlite"));

@@ -184,7 +184,7 @@ function KbManager({ kbs, selectedKb, onSelect, onRefresh, onCreated, onRenamed,
   );
 }
 
-function DocumentsBlock({ kbId, kbName, notify }) {
+function DocumentsBlock({ kbId, kbName, maxFileBytes, notify }) {
   const [docs, setDocs] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [fileInputKey, setFileInputKey] = useState(0);
@@ -212,6 +212,9 @@ function DocumentsBlock({ kbId, kbName, notify }) {
     const errors = [];
     for (const file of Array.from(files)) {
       try {
+        if (maxFileBytes && file.size > maxFileBytes) {
+          throw new Error(`文件大小 ${formatBytes(file.size)}，超过当前上限 ${formatBytes(maxFileBytes)}；请在 RAG 配置中提高单文件上限`);
+        }
         const ext = file.name.toLowerCase().split(".").pop();
         const isBinary = ["pdf", "docx", "ppt", "pptx"].includes(ext);
         const content = isBinary ? arrayBufferToBase64(await file.arrayBuffer()) : await file.text();
@@ -258,7 +261,7 @@ function DocumentsBlock({ kbId, kbName, notify }) {
         />
         {uploading && <span style={{ opacity: 0.7 }}>上传并索引中…</span>}
       </div>
-      <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 8 }}>支持 .md / .txt / .pdf / .docx / .ppt / .pptx；演示文稿按页解析，老式 PPT 需安装 LibreOffice</div>
+      <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 8 }}>支持 .md / .txt / .pdf / .docx / .ppt / .pptx；演示文稿按页解析，老式 PPT 需安装 LibreOffice；当前单文件上限 {formatBytes(maxFileBytes)}</div>
       {!kbId ? (
         <div className="rag-empty">请先在上方选择一个知识库</div>
       ) : docs === null ? (
@@ -298,7 +301,8 @@ const CONFIG_FIELDS = [
   { key: "timeoutMs", label: "工具超时（毫秒）", type: "number", step: 10000, min: 1000, max: 600000, hint: "knowledge_search / knowledge_ingest 调用超时" },
   { key: "bm25K1", label: "BM25 k1", type: "number", step: 0.1, min: 0.1, max: 3, hint: "词频饱和参数（默认 1.5）" },
   { key: "bm25B", label: "BM25 b", type: "number", step: 0.05, min: 0, max: 1, hint: "文档长度归一化（默认 0.75）" },
-  { key: "scanIntervalMs", label: "扫描间隔（毫秒）", type: "number", step: 5000, min: 5000, hint: "知识库目录自动扫描周期" }
+  { key: "scanIntervalMs", label: "扫描间隔（毫秒）", type: "number", step: 5000, min: 5000, hint: "知识库目录自动扫描周期" },
+  { key: "maxFileBytes", label: "单文件上限（字节）", type: "number", step: 1048576, min: 1024, max: 67108864, hint: "PPT/PPTX 建议 32MB；修改后重新上传" }
 ];
 
 function ConfigBlock({ scope }) {
@@ -440,10 +444,16 @@ function RagSection({ scope }) {
         }}
         notify={notify}
       />
-      <DocumentsBlock kbId={selectedKb} kbName={selectedName} notify={notify} />
+      <DocumentsBlock kbId={selectedKb} kbName={selectedName} maxFileBytes={status?.maxFileBytes} notify={notify} />
       <ConfigBlock scope={scope} />
     </div>
   );
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(Number(bytes)) || Number(bytes) <= 0) return "未知";
+  const mb = Number(bytes) / 1024 / 1024;
+  return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
 }
 
 // ── 客户端模块契约（供 DSH 的 __ModuleLoader__ 加载）──────

@@ -148,3 +148,41 @@ test("图片路径在配置 imageBase 后为绝对地址", async () => {
   assert.equal(result.results[0].images[0].page, 1);
   assert.equal(result.results[0].source.page, 2, "来源应带页码");
 });
+
+test("命中文本块时补齐同文档同页图片", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rag-rm-"));
+  const store = openStore(path.join(dir, "kb.sqlite"));
+  store.replaceDocument({
+    kbId: "default", path: path.join(dir, "deck.pptx"), title: "deck.pptx", format: "pptx",
+    size: 1, mtimeMs: 1, contentHash: "deck",
+    chunks: [
+      { seq: 0, content: "连接池部署架构", headingPath: "部署", page: 4, embedding: [0.9, 0, 0], contentHash: "a" },
+      { seq: 1, content: "图片：连接池部署架构图", headingPath: "部署", page: 4, embedding: [0.1, 0, 0], contentHash: "b",
+        images: [{ seq: 0, rel: "kb-images/default/deck/img-0.png", caption: "连接池部署架构图", mime: "image/png", page: 4 }] }
+    ]
+  });
+  const result = await search(store, stubEmbedder(), "连接池部署架构", {
+    topK: 1, minScore: 0.2, hybrid: false, imageBase: "http://127.0.0.1:3080"
+  });
+  assert.equal(result.results[0].source.page, 4);
+  assert.equal(result.results[0].images[0].caption, "连接池部署架构图");
+});
+
+test("多图页检索：达到图片数量上限时整页截图优先", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rag-rm-"));
+  const store = openStore(path.join(dir, "kb.sqlite"));
+  store.replaceDocument({
+    kbId: "default", path: path.join(dir, "multi.pptx"), title: "multi.pptx", format: "pptx",
+    size: 1, mtimeMs: 1, contentHash: "multi",
+    chunks: [{ seq: 0, content: "多图方案对比", headingPath: "方案", page: 2, embedding: [0.9, 0, 0], contentHash: "m",
+      images: [
+        { seq: 0, rel: "kb-images/default/multi/img-0.png", caption: "局部图", mime: "image/png", page: 2 },
+        { seq: 2, rel: "kb-images/default/multi/img-2.png", caption: "第2页整体截图", mime: "image/png", page: 2, kind: "slide-screenshot", priority: 100 }
+      ] }]
+  });
+  const result = await search(store, stubEmbedder(), "多图方案对比", {
+    topK: 1, minScore: 0.2, hybrid: false, maxImagesPerResult: 1, imageBase: "http://127.0.0.1:3080"
+  });
+  assert.equal(result.results[0].images.length, 1);
+  assert.equal(result.results[0].images[0].kind, "slide-screenshot");
+});

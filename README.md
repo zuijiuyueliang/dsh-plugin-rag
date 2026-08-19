@@ -64,7 +64,7 @@ npm run download-model
 dsh plugin --profile web add "link:<插件目录的绝对路径>"
 
 # 方式二：从 GitHub 克隆后 link 安装
-git clone https://github.com/zuijiuyueliang/RAG.git
+git clone https://github.com/zuijiuyueliang/dsh-plugin-rag.git
 cd RAG/dsh-plugin-rag
 npm install
 dsh plugin --profile web add "link:<克隆下来的绝对路径>"

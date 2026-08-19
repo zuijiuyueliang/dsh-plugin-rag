@@ -1,0 +1,5 @@
+# dsh-plugin-rag bundle patch: inserts the plugin row into the profile.
+# 安装后本文件会作为 profile 的一个 bundle layer 被应用。
+- insert:
+    - id: rag
+      name: 'dsh-plugin-rag'

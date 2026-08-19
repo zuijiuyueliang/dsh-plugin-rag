@@ -2,14 +2,15 @@
 
 DeepSeek Harness (DSH) 的本地 RAG 知识库插件（P2：多格式 + 图片）。
 
-向 DSH 会话注册 知识库工具集：把 `.md` / `.txt` / `.docx` / `.pdf` 文档放进知识库目录，
+向 DSH 会话注册 知识库工具集：把 `.md` / `.txt` / `.docx` / `.pdf` / `.ppt` / `.pptx` 文档放进知识库目录，
 插件自动分块、本地向量化并建立索引；Agent 回答知识库相关问题时自动检索、
 把带引用（`[1][2]`）的上下文注入回答。全程本地运行，零 API 嵌入成本。
 
 ## 功能（P2）
 
 - 目录自动扫描：把文档放进知识库目录（默认 `~/.dsh/rag-kb/kb-docs`），自动增量索引
-- 多格式解析：`.md` / `.txt` / `.docx` / `.pdf`；UI 上传可直接选择 PDF/DOCX
+- 多格式解析：`.md` / `.txt` / `.docx` / `.pdf` / `.ppt` / `.pptx`；UI 可直接上传
+- 演示文稿：PPTX 原生解析文本、页码、图片、图表缓存和演讲者备注；老式 PPT 通过 LibreOffice 转换后复用同一链路
 - **图片提取与锚点关联**：docx 内嵌图片按段落、PDF 图片按页锚定到 chunk；
   检索命中相关文本时自动附带图片（`images` 字段），对话用 `![图片](...)` 展示给用户
 - 图片提取仅取 PDF 原生栅格图（原图字节，保持清晰度）；文本按行间距分段落，保证图文同块
@@ -23,7 +24,7 @@ DeepSeek Harness (DSH) 的本地 RAG 知识库插件（P2：多格式 + 图片�
   - `knowledge_ingest`：把文本内容作为文档写入指定知识库并索引
 - **Web UI（设置 → 知识库 (RAG)）**：
   - 知识库 创建 / 重命名 / 删除，实时查看每个库的文档数与切片数
-  - 选择本地 `.md` / `.txt` / `.pdf` / `.docx` 文件上传入库，删除文档
+  - 选择本地 `.md` / `.txt` / `.pdf` / `.docx` / `.ppt` / `.pptx` 文件上传入库，删除文档
   - 查看总体状态（模型是否就绪、扫描进度、最近错误）
   - 可视化编辑 RAG 配置（分块大小、重叠、检索条数、相关度阈值、扫描间隔）
 - 多知识库：每个库独立目录（`<kbDir>/<kbId>/`）与独立索引
@@ -38,7 +39,7 @@ DeepSeek Harness (DSH) 的本地 RAG 知识库插件（P2：多格式 + 图片�
    `npx @deepseek-ai/dsh web` 再说。
 2. **安装插件**：任选下方「安装」一节的一种方式，然后重启 DSH Web。
 3. **确认加载**：打开 `http://127.0.0.1:3080/rag/status`，看到 `"ok": true` 即成功。
-4. **建库上传**：进入 设置 → 知识库 (RAG)，创建/选择知识库，上传 `.md` / `.txt` / `.pdf` / `.docx` 文档。
+4. **建库上传**：进入 设置 → 知识库 (RAG)，创建/选择知识库，上传 `.md` / `.txt` / `.pdf` / `.docx` / `.ppt` / `.pptx` 文档。
    首次嵌入会自动下载模型（约 100MB，默认 hf-mirror 源）；离线环境先执行 `npm run download-model`。
 5. **开始提问**：在对话中直接问知识库内容，Agent 会自动调用 `knowledge_search` 并带来源引用回答。
    也可把文档直接放进 `~/.dsh/rag-kb/kb-docs/<kbId>/`，插件会自动扫描索引。
@@ -82,7 +83,7 @@ dsh plugin --profile web add "link:<克隆下来的绝对路径>"
 ## 使用
 
 1. 打开 Web UI → 设置 → **知识库 (RAG)**。
-2. 创建知识库（如「公司知识库」），选中它，点「选择文件」上传 `.md` / `.txt` / `.pdf` / `.docx` 文档。
+2. 创建知识库（如「公司知识库」），选中它，点「选择文件」上传 `.md` / `.txt` / `.pdf` / `.docx` / `.ppt` / `.pptx` 文档。
 3. 对话中直接问知识库内容，Agent 会自动调用 `knowledge_search` 并带引用回答。
     未指定知识库时自动搜索全部库；Agent 判断逻辑见 systemPrompt 指引
     （提到库名先 `knowledge_kbs` 取 id，保存内容用 `knowledge_ingest`）。
@@ -162,8 +163,8 @@ lib/
 ├── index.js     宿主插件入口：注册工具 / 设置命名空间 / 路由 / 生命周期
 ├── settings.js  配置 schema 与默认值（改这里加配置项）
 ├── paths.js     数据目录解析
-├── parser.js    文档解析入口（md/txt/docx/pdf）
-├── parsers/     docx（mammoth）与 pdf（pdfjs-dist + canvas）解析器，提取文本+图片锚点
+├── parser.js    文档解析入口（md/txt/docx/pdf/ppt/pptx）
+├── parsers/     docx、pdf、pptx 原生解析器及 ppt→pptx 转换适配器
 ├── tokens.js    图片/页码占位符（文本流锚点）
 ├── image-store.js  图片落盘与清单（kb-images/<kb>/<hash>/）
 ├── chunker.js   结构感知分块（图片锚点跟随段落）
@@ -204,7 +205,7 @@ npm run smoke:client   # 客户端模块加载冒烟
 
 ## 已知边界
 
-- 已支持 `.md` / `.txt` / `.docx` / `.pdf`；html 未支持
+- 已支持 `.md` / `.txt` / `.docx` / `.pdf` / `.ppt` / `.pptx`；html 不计划支持
 - PDF 图片按页锚定（精度为页级）；docx 图片按段落锚定（精度更高）
 - Markdown 内嵌图片（`![alt](path)`）暂不提取
 - 检索为 向量 + BM25 混合（RRF）；重排序（rerank）属于 P2

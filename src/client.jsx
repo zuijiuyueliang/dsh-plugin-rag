@@ -213,7 +213,7 @@ function DocumentsBlock({ kbId, kbName, notify }) {
     for (const file of Array.from(files)) {
       try {
         const ext = file.name.toLowerCase().split(".").pop();
-        const isBinary = ext === "pdf" || ext === "docx";
+        const isBinary = ["pdf", "docx", "ppt", "pptx"].includes(ext);
         const content = isBinary ? arrayBufferToBase64(await file.arrayBuffer()) : await file.text();
         const res = await post("/rag/upload", {
           kb: kbId,
@@ -252,13 +252,13 @@ function DocumentsBlock({ kbId, kbName, notify }) {
           key={fileInputKey}
           type="file"
           multiple
-          accept=".md,.markdown,.txt,.pdf,.docx"
+          accept=".md,.markdown,.txt,.pdf,.docx,.ppt,.pptx"
           disabled={!kbId || uploading}
           onChange={(e) => uploadFiles(e.target.files)}
         />
         {uploading && <span style={{ opacity: 0.7 }}>上传并索引中…</span>}
       </div>
-      <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 8 }}>支持 .md / .txt / .pdf / .docx；PDF/DOCX 内的图片会自动提取并随检索结果展示</div>
+      <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 8 }}>支持 .md / .txt / .pdf / .docx / .ppt / .pptx；演示文稿按页解析，老式 PPT 需安装 LibreOffice</div>
       {!kbId ? (
         <div className="rag-empty">请先在上方选择一个知识库</div>
       ) : docs === null ? (

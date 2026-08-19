@@ -32,9 +32,20 @@ DeepSeek Harness (DSH) 的本地 RAG 知识库插件（P2：多格式 + 图片�
 - 存储：单文件 SQLite（Node 内置 `node:sqlite`，零外部服务），备份 = 复制文件
 - 升级兼容：旧版本数据首次打开时自动回填 BM25 词元索引，无需重建
 
+## 快速开始（Quick Start）
+
+1. **环境要求**：Node.js ≥ 22.5（推荐 Node 24+，`node:sqlite` 无需实验标志）；DSH 本体可先跑通
+   `npx @deepseek-ai/dsh web` 再说。
+2. **安装插件**：任选下方「安装」一节的一种方式，然后重启 DSH Web。
+3. **确认加载**：打开 `http://127.0.0.1:3080/rag/status`，看到 `"ok": true` 即成功。
+4. **建库上传**：进入 设置 → 知识库 (RAG)，创建/选择知识库，上传 `.md` / `.txt` / `.pdf` / `.docx` 文档。
+   首次嵌入会自动下载模型（约 100MB，默认 hf-mirror 源）；离线环境先执行 `npm run download-model`。
+5. **开始提问**：在对话中直接问知识库内容，Agent 会自动调用 `knowledge_search` 并带来源引用回答。
+   也可把文档直接放进 `~/.dsh/rag-kb/kb-docs/<kbId>/`，插件会自动扫描索引。
+
 ## 安装
 
-在 `dsh-plugin-rag` 目录先安装依赖（含约 60MB 的 ONNX runtime）：
+在插件目录先安装依赖（含约 60MB 的 ONNX runtime）：
 
 ```bash
 npm install
@@ -49,15 +60,21 @@ npm run download-model
 安装插件到 web profile（任选其一）：
 
 ```bash
-# 本地目录（开发期推荐，改代码后重启 dsh 生效）
-dsh plugin --profile web add "link:C:\Users\Administrator\Desktop\RAG\dsh-plugin-rag"
+# 方式一：本地目录（开发期推荐；link 是符号链接，改代码后重启 dsh 即生效，无需重新 add）
+dsh plugin --profile web add "link:<插件目录的绝对路径>"
 
-# 或发布到 npm 后按包名安装
+# 方式二：从 GitHub 克隆后 link 安装
+git clone https://github.com/zuijiuyueliang/RAG.git
+cd RAG/dsh-plugin-rag
+npm install
+dsh plugin --profile web add "link:<克隆下来的绝对路径>"
+
+# 方式三：已发布到 npm 时按包名安装（对使用者最省事）
 # dsh plugin --profile web add dsh-plugin-rag
 ```
 
-`dsh plugin add` 会同时把插件注册进 profile bundles（插件自带的
-`cordis.patch.yml` 作为 bundle layer 自动生效），无需手动编辑补丁文件。
+`dsh plugin add` 会同时把插件注册进 profile bundles（插件自带的 `cordis.patch.yml`
+作为 bundle layer 自动生效），无需手动编辑补丁文件。Windows 下 link 路径用绝对路径即可。
 
 重启 DSH Web（关闭启动窗口重新 `npx @deepseek-ai/dsh web`），
 然后访问 `http://127.0.0.1:3080/rag/status` 确认插件已加载。
@@ -65,7 +82,7 @@ dsh plugin --profile web add "link:C:\Users\Administrator\Desktop\RAG\dsh-plugin
 ## 使用
 
 1. 打开 Web UI → 设置 → **知识库 (RAG)**。
-2. 创建知识库（如「公司知识库」），选中它，点「选择文件」上传 `.md` / `.txt` 文档。
+2. 创建知识库（如「公司知识库」），选中它，点「选择文件」上传 `.md` / `.txt` / `.pdf` / `.docx` 文档。
 3. 对话中直接问知识库内容，Agent 会自动调用 `knowledge_search` 并带引用回答。
     未指定知识库时自动搜索全部库；Agent 判断逻辑见 systemPrompt 指引
     （提到库名先 `knowledge_kbs` 取 id，保存内容用 `knowledge_ingest`）。
@@ -122,6 +139,22 @@ curl "http://127.0.0.1:3080/rag/image?path=kb-images%2Fdefault%2F<hash>%2Fimg-0.
 > 配置校验：`dataDir`/`kbDir` 不可创建、`modelDir` 不存在、模型名/镜像源非法时，
 > 插件在**加载时直接报错**，不会带病运行。
 
+## 注意事项
+
+- **首次使用需联网下载模型**：嵌入模型约 100MB，默认写入 `~/.dsh/rag-kb/models`，
+  下载源默认 `https://hf-mirror.com`（可改 `remoteHost`，或设 `modelDir` 后完全离线加载）。
+  离线环境请先执行 `npm run download-model`。
+- **知识库数据按机器存储**：数据都在 `~/.dsh/rag-kb`（SQLite、文档、图片、模型缓存），
+  不会随插件/代码一起分发。换机器或重装后，把整个目录复制过去即可；卸载插件不会删除该目录。
+- **删除文档 = 删除源文件**：在 UI 里删除文档会同时删除 `kb-docs/<kbId>/` 下的源文件、
+  索引切片和提取的图片，**不可恢复**，请确认后再删。通过 `knowledge_ingest` 引入的
+  **库外文件**（不在 `kbDir` 内）只删除索引，不会动原文件。
+- **删除知识库会一并删除** 其文档目录 `kb-docs/<kbId>/` 及全部索引/图片。
+- **修改配置后需重启**：`dataDir`、模型相关配置（模型名/镜像源/`modelDir`）改动后要重启 DSH 才生效；
+  分块大小等参数只影响之后入库的文档。
+- **端口占用**：启动脚本检测到 3080 已被占用时会提示先关闭旧实例，否则新旧进程会同时写一个 SQLite。
+- **隐私**：默认配置会在首次嵌入时联网下载模型；完全不联网请配置 `modelDir` 并预下载模型。
+
 ## 代码结构（方便你后续修改）
 
 ```
@@ -167,7 +200,7 @@ npm run smoke   # 端到端自检（首次需要联网下载模型）
 npm run smoke:client   # 客户端模块加载冒烟
 ```
 
-模型已预下载到 `~/.dsh/rag-kb/models`，插件安装后可直接离线使用。
+模型首次使用自动下载到 `~/.dsh/rag-kb/models`，之后可离线复用（详见「注意事项」）。
 
 ## 已知边界
 

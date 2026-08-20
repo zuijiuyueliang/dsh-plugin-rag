@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chunkStructuredDocument, preprocessDocument, renderSirText, validateSir } from "../lib/preprocess.js";
-import { maxUploadBodyBytes } from "../lib/routes.js";
+import { browserSafeHost, maxUploadBodyBytes } from "../lib/routes.js";
 
 const structure = {
   kind: "sir",
@@ -51,4 +51,10 @@ test("上传请求体上限覆盖 base64 膨胀与 JSON 开销", () => {
   const fileBytes = 32 * 1024 * 1024;
   assert.equal(maxUploadBodyBytes(fileBytes), 4 * Math.ceil(fileBytes / 3) + 256 * 1024);
   assert.ok(maxUploadBodyBytes(fileBytes) > fileBytes * 4 / 3);
+});
+
+test("图片 URL host：监听全网地址时转换为浏览器可访问的本机地址", () => {
+  assert.equal(browserSafeHost("0.0.0.0"), "127.0.0.1");
+  assert.equal(browserSafeHost("::"), "127.0.0.1");
+  assert.equal(browserSafeHost("::1"), "[::1]");
 });

@@ -225,7 +225,7 @@ function DocumentsBlock({ kbId, kbName, maxFileBytes, notify }) {
           ...(isBinary ? { encoding: "base64" } : {})
         });
         okCount++;
-        notify(`「${file.name}」入库完成，${res.chunks} 个切片`, "ok");
+        notify(`「${file.name}」入库完成，${res.chunks} 个切片${res.warnings?.length ? `；处理提示：${res.warnings.join("；")}` : ""}`, res.warnings?.length ? "err" : "ok");
       } catch (error) {
         errors.push(`${file.name}: ${error.message}`);
       }

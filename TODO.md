@@ -22,7 +22,8 @@
 - [x] **分块调试入口**：`GET /rag/debug/chunks?docId=` 与 `npm run debug:chunks` 查看正文、页码、标题路径和图片映射
 - [x] **同页图片上下文恢复**：图片 caption 进入索引；文本 chunk 命中时聚合同文档同页图片，改善回答图片引用
 - [x] **PPT 页级强分块**：一页固定一个 chunk，忽略通用 chunkSize；该页文字、图表、备注与全部图片共同映射
-- [x] **多图页整体截图**：PPTX 按 OOXML 坐标本地重绘整页截图并标记最高优先级；OLE 降级模式生成近似多图总览
+- [x] **多图页整体截图**：LibreOffice/PowerPoint 高保真渲染优先并标记最高优先级；Canvas/OLE 近似重绘改为显式可选，不再默认返回失真截图
+- [x] **DSH 图片返回链路修复**：补齐 knowledge_search 图片 kind/priority schema、绝对 URL host 归一化、模型可见 Markdown 与工具级回归测试
 - [x] **图片提取与锚点关联**：docx 按段落、pdf 按页锚定；检索命中附带图片
   （`images` 字段 + `/rag/image` 伺服 + 对话 markdown 展示 + systemPrompt“不得描述图片内容”规则）
 - [x] **PDF 坐标级锚定**：跟踪操作矩阵算图片位置，挂到最近文本行；caption 取邻近文本（如"影像附件1"）

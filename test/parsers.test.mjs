@@ -74,16 +74,34 @@ test("PPTX 多图页：生成优先级最高的整页截图且整页只分一个
     <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>
     <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image2.png"/>
   </Relationships>`);
-  const result = await parseFile("multi.pptx", await zip.generateAsync({ type: "nodebuffer" }));
+  const renderedPng = Buffer.from("high-fidelity-slide-png");
+  const result = await parseFile("multi.pptx", await zip.generateAsync({ type: "nodebuffer" }), {
+    presentationRenderer: async () => ({ pages: new Map([[1, renderedPng]]), engine: "test-renderer", errors: [] })
+  });
   const screenshot = result.images.find((image) => image.kind === "slide-screenshot");
   assert.ok(screenshot, "一页多图必须生成整页截图");
   assert.equal(screenshot.priority, 100);
   assert.equal(screenshot.mime, "image/png");
-  assert.ok(screenshot.bytes.length > 100);
+  assert.deepEqual(screenshot.bytes, renderedPng);
   const chunks = chunkStructuredDocument(result.structure, { chunkSize: 100 });
   assert.equal(chunks.length, 1);
   assert.equal(chunks[0].page, 1);
   assert.deepEqual(new Set(chunks[0].images), new Set(result.images.map((image) => image.seq)));
+});
+
+test("PPTX 多图页：无高保真引擎时默认不返回失真的近似截图", async () => {
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", "<Types/>");
+  zip.file("ppt/presentation.xml", "<p:presentation/>");
+  zip.file("ppt/media/a.png", Buffer.from("89504e470d0a1a0a0000000049454e44ae426082", "hex"));
+  zip.file("ppt/media/b.png", Buffer.from("89504e470d0a1a0a0100000049454e44ae426082", "hex"));
+  zip.file("ppt/slides/slide1.xml", '<p:sld><p:pic><a:blip r:embed="rId1"/></p:pic><p:pic><a:blip r:embed="rId2"/></p:pic></p:sld>');
+  zip.file("ppt/slides/_rels/slide1.xml.rels", '<Relationships><Relationship Id="rId1" Type="x/image" Target="../media/a.png"/><Relationship Id="rId2" Type="x/image" Target="../media/b.png"/></Relationships>');
+  const result = await parseFile("multi.pptx", await zip.generateAsync({ type: "nodebuffer" }), {
+    presentationRenderer: async () => ({ pages: new Map(), engine: "", errors: ["未安装渲染器"] })
+  });
+  assert.ok(!result.images.some((image) => image.kind?.startsWith("slide-screenshot")));
+  assert.match(result.warnings[0], /未生成整页截图/);
 });
 
 test("PPT 解析：无 LibreOffice 时给出明确依赖提示", async () => {

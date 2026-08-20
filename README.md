@@ -11,7 +11,7 @@ DeepSeek Harness (DSH) 的本地 RAG 知识库插件（P2：多格式 + 图片�
 - 目录自动扫描：把文档放进知识库目录（默认 `~/.dsh/rag-kb/kb-docs`），自动增量索引
 - 多格式解析：`.md` / `.txt` / `.docx` / `.pdf` / `.ppt` / `.pptx`；UI 可直接上传
 - 演示文稿：PPTX 原生解析文本、页码、图片、图表缓存和演讲者备注；老式 PPT 优先通过 LibreOffice/PowerPoint 转换，缺少转换器时使用纯 Node OLE 降级解析
-- PPT/PPTX 分块以幻灯片页为强边界：一页固定一个 chunk，不再按通用 `chunkSize` 拆分；一页多图时生成 `slide-screenshot` 整页合成截图并优先展示
+- PPT/PPTX 分块以幻灯片页为强边界：一页固定一个 chunk，不再按通用 `chunkSize` 拆分；一页多图时优先使用 LibreOffice/PowerPoint 生成高保真 `slide-screenshot`
 - **图片提取与锚点关联**：docx 内嵌图片按段落、PDF 图片按页锚定到 chunk；
   检索命中相关文本时自动附带图片（`images` 字段），对话用 `![图片](...)` 展示给用户
 - 图片提取仅取 PDF 原生栅格图（原图字节，保持清晰度）；文本按行间距分段落，保证图文同块
@@ -137,6 +137,8 @@ curl "http://127.0.0.1:3080/rag/image?path=kb-images%2Fdefault%2F<hash>%2Fimg-0.
 | `modelDir` | 空 | 指定模型缓存目录；非空时离线加载，不联网 |
 | `queryPrefix` | `为这个句子生成表示以用于检索相关文章：` | BGE 查询指令前缀 |
 | `maxFileBytes` | `33554432` | 单文件索引大小上限（32MB；最大可配 64MB，PPT/PPTX 的 Base64 请求体上限会自动换算） |
+| `pptSlideScreenshotMode` | `accurate` | `accurate` 仅接受 Office/LibreOffice 高保真截图；`approximate` 在无渲染引擎时允许 Canvas 近似重绘 |
+| `pptScreenshotWidth` | `1600` | 高保真整页截图目标宽度（800-3840） |
 
 ### 查看分块（调试）
 
@@ -150,8 +152,22 @@ npm run debug:chunks -- --doc 1
 也可以直接访问 `GET /rag/debug/chunks?docId=1`。输出包含 `content`、`page`、`heading_path`、
 `token_count` 和 `images`，可用于核对分块边界与 chunk-image 映射。该接口只读，仅建议在本地调试环境使用。
 
-PPT/PPTX 调试时应看到“幻灯片页数 = chunk 数”（纯图片空页也会以图片说明进入 chunk）。多图页的
-`images` 中会包含 `kind: "slide-screenshot"`、`priority: 100` 的整页截图，其余局部图片优先级为 0。
+PPT/PPTX 调试时应看到“幻灯片页数 = chunk 数”（纯图片空页也会以图片说明进入 chunk）。高保真渲染成功时，
+多图页的 `images` 中会包含 `kind: "slide-screenshot"`、`priority: 100` 的整页截图，其余局部图片优先级为 0。
+默认不会用失真的近似截图冒充原页；无渲染引擎时上传结果会给出警告。如确实接受近似重绘，可将
+`pptSlideScreenshotMode` 设为 `approximate`，此时图片类型为 `slide-screenshot-approx`。
+
+### 检查图片是否返回
+
+确认 `/rag/status` 中 `attachImages` 为 `true`、`maxImagesPerResult` 大于 0，然后调用：
+
+```text
+POST /rag/search
+{"query":"你的问题","kb":"知识库ID","topK":3}
+```
+
+命中页有图片时，响应的 `results[].images[]` 应包含绝对 `path`、`caption`、`kind` 和 `priority`。
+把 `path` 直接粘贴到浏览器应能得到图片。`knowledge_search` 会把同一地址转换成 Markdown 交给模型。
 
 > 配置校验：`dataDir`/`kbDir` 不可创建、`modelDir` 不存在、模型名/镜像源非法时，
 > 插件在**加载时直接报错**，不会带病运行。

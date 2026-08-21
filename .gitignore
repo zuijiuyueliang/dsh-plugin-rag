@@ -2,3 +2,10 @@ node_modules/
 data/
 *.log
 .DS_Store
+artifacts/
+samples/
+build/
+coverage/
+*.tgz
+.npm-cache/
+.pnpm-store/

@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-rag",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "RAG knowledge base plugin for DeepSeek Harness (DSH): local md/txt ingest, embedding, and the knowledge_search tool.",
   "type": "module",
   "main": "lib/index.js",
@@ -18,8 +18,7 @@
     "lib",
     "scripts/inspect-chunks.mjs",
     "cordis.patch.yml",
-    "README.md",
-    "samples"
+    "README.md"
   ],
   "scripts": {
     "build": "node scripts/build-client.mjs",

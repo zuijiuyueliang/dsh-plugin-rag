@@ -36,8 +36,8 @@ DeepSeek Harness (DSH) 的本地 RAG 知识库插件（P2：多格式 + 图片�
 
 ## 快速开始（Quick Start）
 
-1. **环境要求**：Node.js ≥ 22.5（推荐 Node 24+，`node:sqlite` 无需实验标志）；DSH 本体可先跑通
-   `npx @deepseek-ai/dsh web` 再说。
+1. **环境要求**：Node.js ≥ 22.5（推荐 Node 24+，`node:sqlite` 无需实验标志）；需要处理 PPT/PPTX 整页截图时，
+   每台插件机器还需安装 LibreOffice。DSH 本体可先跑通 `npx @deepseek-ai/dsh web`。
 2. **安装插件**：任选下方「安装」一节的一种方式，然后重启 DSH Web。
 3. **确认加载**：打开 `http://127.0.0.1:3080/rag/status`，看到 `"ok": true` 即成功。
 4. **建库上传**：进入 设置 → 知识库 (RAG)，创建/选择知识库，上传 `.md` / `.txt` / `.pdf` / `.docx` / `.ppt` / `.pptx` 文档。
@@ -51,6 +51,17 @@ DeepSeek Harness (DSH) 的本地 RAG 知识库插件（P2：多格式 + 图片�
 
 ```bash
 npm install
+```
+
+需要处理 PPT/PPTX 时，在每台插件机器安装 LibreOffice。Windows 可从
+[LibreOffice 官方下载页](https://www.libreoffice.org/download/)下载安装；插件会自动探测标准安装目录。
+安装完成后访问 `/rag/status`，确认：
+
+```json
+{
+  "libreOfficeAvailable": true,
+  "libreOfficePath": "C:\\Program Files\\LibreOffice\\program\\soffice.com"
+}
 ```
 
 预下载嵌入模型（约 100MB，写入 `~/.dsh/rag-kb/models`，之后可离线使用）：
@@ -67,7 +78,7 @@ dsh plugin --profile web add "link:<插件目录的绝对路径>"
 
 # 方式二：从 GitHub 克隆后 link 安装
 git clone https://github.com/zuijiuyueliang/dsh-plugin-rag.git
-cd RAG/dsh-plugin-rag
+cd dsh-plugin-rag
 npm install
 dsh plugin --profile web add "link:<克隆下来的绝对路径>"
 
@@ -130,6 +141,8 @@ curl "http://127.0.0.1:3080/rag/image?path=kb-images%2Fdefault%2F<hash>%2Fimg-0.
 | `attachImages` | `true` | 检索结果是否附带关联图片 |
 | `maxImagesPerResult` | `2` | 每个结果最多附带的图片数 |
 | `imageMinBytes` | `0` | 小于该字节数的图片不提取（过滤小图标） |
+| `pptConverter` | 空 | LibreOffice `soffice` 的绝对路径；留空时自动探测标准安装目录和 PATH |
+| `pptConvertTimeoutMs` | `120000` | 单次 PPT/PPTX 外部转换超时（毫秒） |
 | `autoScan` | `true` | 启动扫描 + 周期扫描 |
 | `scanIntervalMs` | `60000` | 周期扫描间隔（最短 5000） |
 | `embeddingModel` | `Xenova/bge-small-zh-v1.5` | 嵌入模型（HF 上 transformers.js 兼容模型） |
@@ -137,7 +150,7 @@ curl "http://127.0.0.1:3080/rag/image?path=kb-images%2Fdefault%2F<hash>%2Fimg-0.
 | `modelDir` | 空 | 指定模型缓存目录；非空时离线加载，不联网 |
 | `queryPrefix` | `为这个句子生成表示以用于检索相关文章：` | BGE 查询指令前缀 |
 | `maxFileBytes` | `33554432` | 单文件索引大小上限（32MB；最大可配 64MB，PPT/PPTX 的 Base64 请求体上限会自动换算） |
-| `pptSlideScreenshotMode` | `accurate` | `accurate` 仅接受 Office/LibreOffice 高保真截图；`approximate` 在无渲染引擎时允许 Canvas 近似重绘 |
+| `pptSlideScreenshotMode` | `accurate` | `accurate` 只接受完整整页渲染；`auto`/`approximate` 在无渲染引擎时允许 OOXML Canvas 近似重绘 |
 | `pptScreenshotWidth` | `1600` | 高保真整页截图目标宽度（800-3840） |
 
 ### 查看分块（调试）
@@ -152,10 +165,14 @@ npm run debug:chunks -- --doc 1
 也可以直接访问 `GET /rag/debug/chunks?docId=1`。输出包含 `content`、`page`、`heading_path`、
 `token_count` 和 `images`，可用于核对分块边界与 chunk-image 映射。该接口只读，仅建议在本地调试环境使用。
 
-PPT/PPTX 调试时应看到“幻灯片页数 = chunk 数”（纯图片空页也会以图片说明进入 chunk）。高保真渲染成功时，
+PPT/PPTX 调试时通常应看到“有效幻灯片页数 = chunk 数”；没有文本、图片或图表的空白页（包括末尾空白页）会直接跳过。高保真渲染成功时，
 多图页的 `images` 中会包含 `kind: "slide-screenshot"`、`priority: 100` 的整页截图，其余局部图片优先级为 0。
-默认不会用失真的近似截图冒充原页；无渲染引擎时上传结果会给出警告。如确实接受近似重绘，可将
-`pptSlideScreenshotMode` 设为 `approximate`，此时图片类型为 `slide-screenshot-approx`。
+默认 `accurate` 模式只保存完整整页渲染结果，不会把缺少母版、版式和组合对象的近似重绘冒充原页。
+跨机器发布时，高保真渲染依赖目标机器安装 LibreOffice（推荐，可跨平台）或 Windows Microsoft PowerPoint。
+插件会自动探测；也可以用 `pptConverter` 或 `DSH_RAG_PPT_CONVERTER` 指定 `soffice` 路径。
+每次转换使用独立的 LibreOffice 用户配置目录，不会与用户正在打开的 LibreOffice 窗口争用配置锁；
+旧 `.ppt` 会显式使用 `Microsoft PowerPoint 97` 导入过滤器后转为 PPTX，再走相同的按页解析与截图链路。
+`auto`/`approximate` 仅保留为显式调试选项。
 
 ### 检查图片是否返回
 

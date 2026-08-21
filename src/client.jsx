@@ -90,10 +90,12 @@ function StatusBlock({ status }) {
         <StatCard label="切片数" value={status.chunks} />
         <StatCard label="知识库" value={status.kbs?.length ?? 0} />
         <StatCard label="模型" value={status.modelReady ? "就绪" : "未加载"} />
+        <StatCard label="PPT 渲染" value={status.libreOfficeAvailable ? "LibreOffice" : "未检测"} />
         <StatCard label="扫描中" value={status.scanning ? "是" : "否"} />
       </div>
       <div style={{ opacity: 0.65, marginTop: 8, fontSize: 13 }}>
         数据目录：{status.dataDir}
+        {status.libreOfficePath ? ` ｜ LibreOffice：${status.libreOfficePath}` : " ｜ LibreOffice：未检测到（PPT 多图页无法生成高保真整页截图）"}
         {status.lastScanAt ? ` ｜ 最近扫描 ${new Date(status.lastScanAt).toLocaleString()}` : ""}
         {status.lastError ? ` ｜ 最近错误：${status.lastError}` : ""}
       </div>

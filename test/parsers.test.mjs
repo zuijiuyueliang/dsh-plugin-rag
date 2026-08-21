@@ -98,10 +98,48 @@ test("PPTX 多图页：无高保真引擎时默认不返回失真的近似截图
   zip.file("ppt/slides/slide1.xml", '<p:sld><p:pic><a:blip r:embed="rId1"/></p:pic><p:pic><a:blip r:embed="rId2"/></p:pic></p:sld>');
   zip.file("ppt/slides/_rels/slide1.xml.rels", '<Relationships><Relationship Id="rId1" Type="x/image" Target="../media/a.png"/><Relationship Id="rId2" Type="x/image" Target="../media/b.png"/></Relationships>');
   const result = await parseFile("multi.pptx", await zip.generateAsync({ type: "nodebuffer" }), {
+    pptSlideScreenshotMode: "accurate",
     presentationRenderer: async () => ({ pages: new Map(), engine: "", errors: ["未安装渲染器"] })
   });
   assert.ok(!result.images.some((image) => image.kind?.startsWith("slide-screenshot")));
   assert.match(result.warnings[0], /未生成整页截图/);
+});
+
+test("PPTX 多图页：auto 模式在无 Office 引擎时生成近似整页截图", async () => {
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", "<Types/>");
+  zip.file("ppt/presentation.xml", '<p:presentation><p:sldSz cx="12192000" cy="6858000"/></p:presentation>');
+  zip.file("ppt/media/a.png", Buffer.from("89504e470d0a1a0a0000000049454e44ae426082", "hex"));
+  zip.file("ppt/media/b.png", Buffer.from("89504e470d0a1a0a0100000049454e44ae426082", "hex"));
+  zip.file("ppt/slides/slide1.xml", '<p:sld><p:pic><a:blip r:embed="rId1"/></p:pic><p:pic><a:blip r:embed="rId2"/></p:pic></p:sld>');
+  zip.file("ppt/slides/_rels/slide1.xml.rels", '<Relationships><Relationship Id="rId1" Type="x/image" Target="../media/a.png"/><Relationship Id="rId2" Type="x/image" Target="../media/b.png"/></Relationships>');
+  const result = await parseFile("multi.pptx", await zip.generateAsync({ type: "nodebuffer" }), {
+    pptSlideScreenshotMode: "auto",
+    presentationRenderer: async () => ({ pages: new Map(), engine: "", errors: ["未安装渲染器"] })
+  });
+  const screenshot = result.images.find((image) => image.kind === "slide-screenshot-approx");
+  assert.ok(screenshot);
+  assert.equal(screenshot.page, 1);
+  assert.equal(screenshot.priority, 60);
+  assert.match(result.warnings[0], /OOXML 坐标/);
+});
+
+test("PPTX 图片关系：忽略 p:pic 扩展标签 r:id，使用 a:blip r:embed", async () => {
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", "<Types/>");
+  zip.file("ppt/presentation.xml", "<p:presentation/>");
+  zip.file("ppt/media/photo.png", Buffer.from("89504e470d0a1a0a0000000049454e44ae426082", "hex"));
+  zip.file("ppt/slides/slide1.xml", `<p:sld><p:pic>
+    <p:nvPicPr><p:cNvPr><a:extLst><a:ext><p14:creationId r:id="rIdTag"/></a:ext></a:extLst></p:cNvPr></p:nvPicPr>
+    <p:blipFill><a:blip r:embed="rIdImage"/></p:blipFill>
+  </p:pic></p:sld>`);
+  zip.file("ppt/slides/_rels/slide1.xml.rels", `<Relationships>
+    <Relationship Id="rIdTag" Type="http://schemas.microsoft.com/office/2007/relationships/tags" Target="../tags/tag1.xml"/>
+    <Relationship Id="rIdImage" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/photo.png"/>
+  </Relationships>`);
+  const result = await parseFile("tagged-picture.pptx", await zip.generateAsync({ type: "nodebuffer" }));
+  assert.equal(result.images.length, 1);
+  assert.equal(result.structure.pages[0].blocks.filter((block) => block.type === "image").length, 1);
 });
 
 test("PPT 解析：无 LibreOffice 时给出明确依赖提示", async () => {
@@ -141,6 +179,31 @@ test("PPT 适配：没有外部转换器时从 OLE 提取文本和图片", async
   assert.match(result.warnings[0], /降级解析/);
 });
 
+test("PPT OLE 降级：按 OfficeArt 引用映射图片并过滤母版文本", async () => {
+  const cfb = CFB.utils.cfb_new();
+  const png = Buffer.from("89504e470d0a1a0a0000000049454e44ae426082", "hex");
+  const blip = pptRecord(0xf01e, Buffer.concat([Buffer.alloc(17), png]));
+  const bseBody = Buffer.alloc(36);
+  bseBody.writeUInt32LE(0, 28);
+  const bse = pptRecord(0xf007, bseBody);
+  const master = pptText("单击此处编辑母版标题样式");
+  const slide1 = pptRecord(1006, pptText("第一页"), 0x0f);
+  const property = Buffer.alloc(6);
+  property.writeUInt16LE(260, 0);
+  property.writeUInt32LE(1, 2);
+  const slide2 = pptRecord(1006, Buffer.concat([pptText("第二页"), pptRecord(0xf00b, property, 0x13)]), 0x0f);
+  CFB.utils.cfb_add(cfb, "PowerPoint Document", Buffer.concat([master, bse, slide1, slide2]));
+  CFB.utils.cfb_add(cfb, "Pictures", blip);
+
+  const result = await parseFile("mapped.ppt", CFB.write(cfb, { type: "buffer" }), { pptDisableExternalConversion: true });
+  const chunks = chunkStructuredDocument(result.structure, {});
+  assert.doesNotMatch(result.text, /母版标题样式/);
+  assert.equal(result.images.length, 1);
+  assert.equal(result.images[0].page, 2);
+  assert.deepEqual(chunks.find((chunk) => chunk.page === 1)?.images, undefined);
+  assert.deepEqual(chunks.find((chunk) => chunk.page === 2)?.images, [0]);
+});
+
 test("不支持的格式抛错", async () => {
   await assert.rejects(() => parseFile("a.xlsx", Buffer.from("x")), /不支持的格式/);
 });
@@ -151,4 +214,17 @@ function slideXml(title) {
 
 function slideRels(page) {
   return `<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide${page}.xml"/></Relationships>`;
+}
+
+function pptText(text) {
+  return pptRecord(4000, Buffer.from(text, "utf16le"));
+}
+
+function pptRecord(type, body, verInstance = 0) {
+  const record = Buffer.alloc(8 + body.length);
+  record.writeUInt16LE(verInstance, 0);
+  record.writeUInt16LE(type, 2);
+  record.writeUInt32LE(body.length, 4);
+  body.copy(record, 8);
+  return record;
 }

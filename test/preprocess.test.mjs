@@ -47,6 +47,21 @@ test("SIR 长页分块：图片 caption 可检索且 image 映射不会集中丢
   assert.match(imageChunk.content, /后半部分/);
 });
 
+test("SIR 末页：纯致谢/联系方式页不生成知识 chunk", () => {
+  const closingStructure = {
+    kind: "sir", version: 1, format: "ppt",
+    pages: [
+      { page: 1, blocks: [{ type: "text", role: "title", text: "正文方案" }] },
+      { page: 2, blocks: [
+        { type: "text", role: "title", text: "Thank you!" },
+        { type: "text", role: "body", text: "ACM Research, Inc. www.example.com" }
+      ] }
+    ]
+  };
+  const chunks = chunkStructuredDocument(closingStructure, {});
+  assert.deepEqual(chunks.map((chunk) => chunk.page), [1]);
+});
+
 test("上传请求体上限覆盖 base64 膨胀与 JSON 开销", () => {
   const fileBytes = 32 * 1024 * 1024;
   assert.equal(maxUploadBodyBytes(fileBytes), 4 * Math.ceil(fileBytes / 3) + 256 * 1024);
